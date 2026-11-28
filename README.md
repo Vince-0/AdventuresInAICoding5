@@ -365,9 +365,9 @@ Same idea (guess → big model checks), different guesser.
 | **How it guesses** | Next few tokens from those heads | Block draft (diffusion-style) | Parallel 16-token block + code bridge + last-write refine ([paper](https://arxiv.org/abs/2609.36173)) |
 | **Extra files** | Often already in the GGUF | W4A16 drafter (HyperQwen) | [DSpine-b16 GGUF](https://huggingface.co/aj9o9/Qwen3.8-27B-DSpine-b16-GGUF) (about 1.3 GB Q4_K_M) |
 | **Typical home** | Stock llama.cpp `draft-mtp` | HyperQwen `SPEC=dflash2` | [Ajay9o9 llama.cpp `dspine`](https://github.com/Ajay9o9/llama.cpp/tree/dspine) only (stock llama refuses the file) |
-| **On this box @ 96k** | prose **74** / code **90** (MTP n=2) | prose **134** / code **232** (DFlash2 n=7) | prose **81** / code **138** (DSpine n=7); usable sticky **about 97.7k** |
+| **On this box @ 96k** | **74-90** (MTP n=2) | **134-232** (DFlash2 n=7) | **81-138** (DSpine n=7) |
 
-MTP = the model’s **built-in mini-crystal-ball**.
+MTP = small guesser built into the model for the next few tokens.
 
 DFlash2 = a **sidekick model** that blurts a whole short guess for the big model to mark right/wrong.
 
