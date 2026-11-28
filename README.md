@@ -12,23 +12,23 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
 - [What](#what)
 - [Why](#why)
   - [Glossary](#glossary)
-  - [Ways to run a local model](#ways-to-run-a-local-model)
-  - [Context size](#context-size)
-  - [Key-value cache](#key-value-cache)
+  - [Ways to Run a Local Model](#ways-to-run-a-local-model)
+  - [Context Size](#context-size)
+  - [Key-Value Cache](#key-value-cache)
 - [How](#how)
   - [Thinking](#thinking)
-  - [How the pieces fit together](#how-the-pieces-fit-together)
-  - [The two use cases](#the-two-use-cases)
+  - [How the Pieces Fit Together](#how-the-pieces-fit-together)
+  - [Two Use Cases](#two-use-cases)
   - [DFlash2](#dflash2)
     - [DFlash2 vs MTP vs DSpine](#dflash2-vs-mtp-vs-dspine)
 - [Results](#results)
 - [Agents (Hermes, OpenCode, OmO)](#agents-hermes-opencode-omo)
-  - [OpenCode on this server](#opencode-on-this-server)
+  - [OpenCode on This Server](#opencode-on-this-server)
 - [Issues](#issues)
 - [Lessons](#lessons)
-  - [HyperQwen vs a typical vLLM install](#hyperqwen-vs-a-typical-vllm-install)
-  - [When llama.cpp is the better tool](#when-llamacpp-is-the-better-tool)
-  - [What I'd use](#what-id-use)
+  - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
+  - [When llama.cpp Is the Better Tool](#when-llamacpp-is-the-better-tool)
+  - [What I'd Use](#what-id-use)
 - [Reflections](#reflections)
 
 ## What
@@ -99,7 +99,7 @@ New in this write-up:
 
 </details>
 
-### Ways to run a local model
+### Ways to Run a Local Model
 
 | Approach | Pros | Cons |
 |----------|------|------|
@@ -124,7 +124,7 @@ I like the vanilla llama.cpp GGUF approach for a good context size and decode sp
 
 Qwen3.8 can't be a MoE packaged model because it is a dense model with every layer involved in every word.
 
-### Context size
+### Context Size
 
 Context size is how much of the conversation + pasted files the model can “see at once” (in tokens).
 
@@ -148,7 +148,7 @@ You’re fixing a bug with OpenCode. The harness pastes src/parser.py (8k tokens
 
 So bigger context isn’t “smarter IQ”, it’s how much of the job stays visible without the harness re-feeding or the model guessing.
 
-### Key-value cache
+### Key-Value Cache
 
 KV = the model’s scratchpad for “tokens I’ve already seen,” kept on the GPU so the next token stays faster.
 
@@ -239,7 +239,7 @@ For short quizzes and for agents like Hermes, turn thinking off: not because thi
 
 --- 
 
-### How the pieces fit together
+### How the Pieces Fit Together
 
 ```mermaid
 flowchart TB
@@ -287,7 +287,7 @@ How to read it:
 
 ---
 
-### The two use cases
+### Two Use Cases
 
 We do **not** score “the model in general.” We score two jobs a coding agent actually does: **write new code** vs **find something already in a fat paste**.
 
@@ -413,7 +413,7 @@ DSpine B is n-max 15 @ **65k**; others on the shared **96k** window where noted.
 
 | Stack | Warm TTFT (s) | Warm decode | Cold TTFT (s) | Cold prefill tok/s |
 |-------|--------------:|------------:|--------------:|-------------------:|
-| **HyperQwen** DFlash2 n=7 | 0.11 | **253** |: |: |
+| **HyperQwen** DFlash2 n=7 | 0.11 | **253** | **6.8** | **3701** |
 | **HyperQwen** DFlash2 n=15 | 0.08 | 256 | 13.6 | 1847 |
 | llama.cpp **DSpine** n=7 @96k | 0.11 | 196 | **8.4** | **3012** |
 | llama.cpp **DSpine** n=15 @65k | 0.10 | 219 | 8.6 | 2914 |
@@ -446,7 +446,7 @@ model    = hyperqwen/qwen3.8-27b       # $HOME/.config/opencode/opencode.json
 - Use case B sticky quote on **96k** passed through **25138** prompt tokens (see Results).
 - **OpenCode 1.19.5 + oh-my-openagent** on Use case A built a playable **`$HOME/LLM/web-tetris`** (`index.html`, `game.js`, `style.css`, `README.md`) with real tool calls (`write`, `edit`, `bash`).
 
-### OpenCode on this server
+### OpenCode on This Server
 
 I wanted HyperQwen behind an OpenCode-style agent: plan, tools, files. Invent-loop tok/s alone does not show whether that loop works. 
 
@@ -510,7 +510,7 @@ opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 7. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
 8. **An agent harness is not a chat quiz.** OpenCode/OmO needs thinking off, a large `limit.output` (about 32k here), and a small proxy. 8k with thinking on returns no tool calls and no error that says why.
 
-### HyperQwen vs a typical vLLM install
+### HyperQwen vs vLLM
 
 | | Typical vLLM | HyperQwen |
 |---|----------------|-----------|
@@ -520,13 +520,13 @@ opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 | Long context | You pick KV dtype and length | **int8 96k** is the shared A/B window here |
 | WSL | Whatever you find in issues | Pin-memory flag and the allocator setting above |
 
-### When llama.cpp is the better tool
+### When llama.cpp Is the Better Tool
 
 Use llama.cpp for the GGUF ecosystem, for MTP on small models, or for abliterated GGUF trials.
 
 Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-compatible API.
 
-### What I'd use
+### What I'd Use
 
 - Leave **Use case A @ 96k** for daily invent-loop.
 - For **OpenCode / OmO**, use the thinking-off proxy on **port 18021** and **`limit.output: 32768`** (raise OpenCode `context` toward 96k when the client allows).
