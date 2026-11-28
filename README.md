@@ -386,7 +386,7 @@ DSpine = a **deeper sidekick** (extends the DFlash family): longer parallel draf
 | Job | Bottleneck | So we report |
 |-----|------------|--------------|
 | Use case A: warm invent | long **write** | warm TTFT + **warm decode** |
-| Use case B: cold sticky | fat **read** | **cold TTFT** + **cold prefill** |
+| Use case B: cold sticky | fat **read** | **cold TTFT** + **cold prefill** + cold decode |
 
 **Warm** = short question, long answer, after the server has already been chatting a bit.
 
@@ -411,15 +411,17 @@ People usually ask one question: how many tokens per second? That misses this wr
 
 DSpine B is n-max 15 @ **65k**; others on the shared **96k** window where noted.
 
-| Stack | Warm TTFT (s) | Warm decode | Cold TTFT (s) | Cold prefill tok/s |
-|-------|--------------:|------------:|--------------:|-------------------:|
-| **HyperQwen** DFlash2 n=7 | 0.11 | **253** | **6.8** | **3701** |
-| **HyperQwen** DFlash2 n=15 | 0.08 | 256 | 13.6 | 1847 |
-| llama.cpp **DSpine** n=7 @96k | 0.11 | 196 | **8.4** | **3012** |
-| llama.cpp **DSpine** n=15 @65k | 0.10 | 219 | 8.6 | 2914 |
-| llama.cpp **MTP** n=2 | 0.10 | 100 | 8.7 | 2894 |
-| FreeToken dense | 0.08 | 44 | **821** | 31 |
-| FreeToken MoE | 0.97 | 38 | 7.2 | **3499** |
+| Stack | Warm TTFT (s) | Warm decode | Cold TTFT (s) | Cold prefill tok/s | Cold decode |
+|-------|--------------:|------------:|--------------:|-------------------:|------------:|
+| **HyperQwen** DFlash2 n=7 | 0.11 | **253** | **6.8** | **3701** | 314 |
+| **HyperQwen** DFlash2 n=15 | 0.08 | 256 | 13.6 | 1847 | 76 |
+| llama.cpp **DSpine** n=7 @96k | 0.11 | 196 | **8.4** | **3012** | 167 |
+| llama.cpp **DSpine** n=15 @65k | 0.10 | 219 | 8.6 | 2914 | 157 |
+| llama.cpp **MTP** n=2 | 0.10 | 100 | 8.7 | 2894 | 70 |
+| FreeToken dense | 0.08 | 44 | **821** | 31 | 7 |
+| FreeToken MoE | 0.97 | 38 | 7.2 | **3499** | 33 |
+
+Cold decode is the sticky reply after the cold read (about 9 tokens), so it is noisier than warm invent decode.
 
 ---
 
