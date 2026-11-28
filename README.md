@@ -367,9 +367,11 @@ Same idea (guess → big model checks), different guesser.
 | **Typical home** | Stock llama.cpp `draft-mtp` | HyperQwen `SPEC=dflash2` | [Ajay9o9 llama.cpp `dspine`](https://github.com/Ajay9o9/llama.cpp/tree/dspine) only (stock llama refuses the file) |
 | **On this box @ 96k** | **74-90** (MTP n=2) | **134-232** (DFlash2 n=7) | **81-138** (DSpine n=7) |
 
+**n** ≈ how far ahead the guesser is allowed to look before the big model grades the quiz.
+
 MTP = small guesser built into the model for the next few tokens.
 
-DFlash2 = a **sidekick model** that blurts a whole short guess for the big model to mark right/wrong.
+DFlash2 = a sidekick model that blurts a whole short guess.
 
 DSpine = a **deeper sidekick** (extends the DFlash family): longer parallel drafts, hungrier for VRAM when `n-max` is high (n-max 15 → about 65k boot on 24 GB; n-max 7 keeps the **96k** window comparable to HyperQwen).
 
@@ -408,10 +410,8 @@ People usually ask one question: how many tokens per second? That misses this wr
 - **int8 KV** at **96k**
 - Same weights for both jobs: **invent (A)** and **sticky (B)** on that **shared 96k** window (only draft check length changes: 7 vs 15)
 
-DSpine B is n-max 15 @ **65k**; others on the shared **96k** window where noted.
-
-| Stack | Warm TTFT (s) | Cold TTFT (s) | Warm decode | Cold decode |
-|-------|--------------:|--------------:|------------:|------------:|
+| Stack | Warm TTFT (s) | Cold TTFT (s) | Warm decode tok/s | Cold decode tok/s |
+|-------|--------------:|--------------:|------------------:|------------------:|
 | **HyperQwen** DFlash2 n=7 | 0.11 | **6.8** | **253** | 314 |
 | **HyperQwen** DFlash2 n=15 | 0.08 | 13.6 | 256 | 76 |
 | llama.cpp **DSpine** n=7 @96k | 0.11 | **8.4** | 196 | 167 |
@@ -420,15 +420,13 @@ DSpine B is n-max 15 @ **65k**; others on the shared **96k** window where noted.
 | FreeToken dense | 0.08 | **821** | 44 | 7 |
 | FreeToken MoE | 0.97 | 7.2 | 38 | 33 |
 
-Cold decode is the sticky reply after the cold read (about 9 tokens), so it is noisier than warm invent decode.
-
 ---
 
 ## Agents (Hermes, OpenCode, OmO)
 
-Same pattern as earlier adventures: a local OpenAI-compatible server, plus a harness in front of it. 
+Results above hit the OpenAI-compatible API **directly**. That measures the **server** on Use case A/B (invent-code speed, sticky TTFT). Real coding agents don’t call the API that way: a harness sits in front, plans, calls tools, writes files, and shares the reply budget with thinking and tool JSON. Running the **same** Use case A/B through Hermes or OpenCode/OmO asks a different question: does invent / sticky still work when the job is an agent loop, not a single chat completion?
 
-This time the harness can plan, call tools, and write files.
+Same pattern as earlier adventures: local server + harness in front. This time the harness can plan, call tools, and write files.
 
 ```text
 # Direct API, Hermes, short tests
@@ -442,10 +440,7 @@ base_url = http://127.0.0.1:18021/v1   # proxy in front of :18020
 model    = hyperqwen/qwen3.8-27b       # $HOME/.config/opencode/opencode.json
 ```
 
-- Hermes one-shot returned **`PHASE7_OK`** (temporary `model.base_url` override, then put back).
-- Use case A invent-loop smoke (`fizzbuzz`) passed in about **0.64 s**.
-- Use case B sticky quote on **96k** passed through **25138** prompt tokens (see Results).
-- **OpenCode 1.19.5 + oh-my-openagent** on Use case A built a playable **`$HOME/LLM/web-tetris`** (`index.html`, `game.js`, `style.css`, `README.md`) with real tool calls (`write`, `edit`, `bash`).
+**Hermes** can set thinking off and reply budget in the chat-template kwargs or model config, so it talks to **:18020** directly. **OpenCode / OmO** did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens` before forwarding to HyperQwen.
 
 ### OpenCode on This Server
 
