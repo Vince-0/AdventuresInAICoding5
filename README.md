@@ -23,7 +23,6 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
     - [DFlash2 vs MTP vs DSpine](#dflash2-vs-mtp-vs-dspine)
 - [Results](#results)
 - [Agents (Hermes, OpenCode)](#agents-hermes-opencode)
-- [Issues](#issues)
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
   - [When llama.cpp Is the Better Tool](#when-llamacpp-is-the-better-tool)
@@ -92,7 +91,7 @@ New in this write-up:
 | **Cold** | A measured turn the **first** time a fat prompt is seen; no prefix-cache hit yet. | Sticky quote (about 25k): tiny reply: we care about **TTFT / prefill**. |
 | **`-fast` weights** | Extra repack of a few hot parts (output head and draft bits). | Used automatically when those files are present. |
 | **Context / KV** | How the server stores “what I’ve already read,” which sets how long a chat can be. | Daily: **int8 KV at 96k**: shared A/B window on this WSL box. |
-| **Marlin repack** | At startup, rewrite the 4-bit weights into a layout the GPU kernels want. | Can run out of memory on WSL if the allocator setting is wrong. See Issues. |
+| **Marlin repack** | At startup, rewrite the 4-bit weights into a layout the GPU kernels want. | Can run out of memory on WSL if the allocator setting is wrong. See [Lessons](#lessons). |
 
 ---
 
@@ -444,7 +443,7 @@ python3 $HOME/LLM/HyperQwen/bench-results/thinking_off_proxy.py &   # :18021
 
 HyperQwen stayed on the shared **96k** window (A draft **n=7**, restart for B at **n=15**). Same mergesort invent prompt; same sticky document (**25173** prompt tokens on Direct) and “quote the secret phrase.” Pass = mergesort runs and sorts; sticky reply contains the marker.
 
-One setup lesson drove the wiring: with thinking **on** and OpenCode `output: 8192`, a step finished `finish_reason=length` with about **8192** reasoning tokens, **0** output, and **no tools**. Thinking **off** + **32k** output called tools right away. Fixes live in [Issues](#issues).
+One setup lesson drove the wiring: with thinking **on** and OpenCode `output: 8192`, a step finished `finish_reason=length` with about **8192** reasoning tokens, **0** output, and **no tools**. Thinking **off** + **32k** output called tools right away. Fixes live in [Lessons](#lessons).
 
 Wall clock is what you feel. **Tools** = write / read / bash / LSP steps from the harness log (hand count). Server TTFT / decode stay in [Results](#results).
 
@@ -480,32 +479,25 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 
 ---
 
-## Issues
-
-| What happened | What I did |
-|---------------|------------|
-| Out of memory starting HyperQwen (Marlin) | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
-| Thinking fills `max_tokens` and `content` is null | `enable_thinking: false` for quizzes and for OpenCode (proxy on 18021). |
-| OpenCode: `length`, `reasoning=8192`, `output=0`, no tools | Thinking used the whole output cap. Turn thinking off and set **`output` to 32k**. |
-| Use case B sticky OOM (out of memory) / WSL hard reset | Card is 24 GB; Windows/WSLg already uses **1.2 GB**, so usable is **23 GB**. **Do not raise** the KV budget above the profile default. On the **96k** profile, **lower** KV budget and cap context length. Quote then passed through **25173** prompt tokens. |
-| `VLLM_WSL2_ENABLE_PIN_MEMORY=1` fails Marlin load | Boot with **`pin_memory=0`** on this box for now. |
-| FreeToken `--moe-cache-auto` on the 4090 | Out of memory. Pin moe and KV for the comparison. |
-| A VRAM OOM sometimes kills the whole WSL distro | Same cliff as a CUDA OOM. Leave headroom. |
-| OpenCode can’t take the sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: `--query-file`. |
-| OpenCode Read stops around 50KB | Needed bash `tail` to reach the marker near the end. Still passed. |
-| OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
-
----
-
 ## Lessons
 
-1. **Use case A and Use case B are two jobs on one server.** Shared **96k**; A is invent (n=7), B is sticky (n=15 when copying the prompt). The upstream 381 tok/s figure is copy-from-prompt, not invent-loop.
-2. **The useful part is the recipe.** Pinned vLLM 0.32.0, the patch set, `-fast` weights, DFlash2, and **int8 96k**. A checkpoint by itself is not that.
-3. **Lookup and the prefix cache are what make sticky agents feel fast.** Mode B (15) helps when the answer reuses the prompt. The prefix cache makes the second turn cheap after the slow first read.
-4. **Daily = int8 96k.** That is the biggest stable usable window here. Fat prefills past it can still WSL-reset or DWM-crash the desktop. Hermes and OpenCode both pass A and B on that window; OpenCode feels about twice as slow.
-5. **Quiz score, speed, and context are separate.** Use case A is faster than gpt-oss on this 4090 and loses the quiz (14 vs 20 out of 24). Pick the server for the job.
-6. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
-7. **An agent harness is not a chat quiz.** See [Agents](#agents-hermes-opencode): thinking off, proxy on **18021**, `output` **32k**. Same A/B jobs; OpenCode burns more tools and tokens than Hermes for the same pass.
+What broke, what fixed it, and what to keep.
+
+| Problem | Fix |
+|---------|-----|
+| Out of memory starting HyperQwen (Marlin) | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
+| Pin-memory flag fails Marlin load | Boot with **`pin_memory=0`**. |
+| Thinking fills the reply; content is empty | Turn thinking off (`enable_thinking: false`). For OpenCode use the proxy on **18021**. |
+| OpenCode finishes with `length`, no tools | Thinking ate the output cap. Thinking off and set **`output` to 32k**. |
+| Sticky paste OOMs or hard-resets WSL | Usable VRAM is about **23 GB** after Windows. Do not raise the KV budget. On **96k**, lower KV; sticky quote at **25173** tokens is the safe size here. |
+| FreeToken `--moe-cache-auto` OOMs on the 4090 | Pin moe and KV by hand for the comparison. |
+| A VRAM OOM can kill the whole WSL distro | Leave headroom. |
+| Abliterated W4A16 blows the VRAM budget | Stick to stock **`-fast`** for daily invent. |
+| OpenCode can’t take the sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: **`--query-file`**. |
+| OpenCode Read stops around 50KB | Use bash **`tail`** to reach the marker near the end. |
+| OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
+
+Keep in mind: Use case A and B are two jobs on one **96k** server (n=7 invent, n=15 sticky) — the upstream 381 tok/s figure is copy-from-prompt, not invent-loop. The useful part is the **recipe** (pinned vLLM 0.32.0, patches, `-fast`, DFlash2, int8 96k), not a checkpoint alone. Lookup + the prefix cache make sticky feel fast after the first fat read. Quiz score, speed, and context are separate picks. Hermes and OpenCode both pass A/B; OpenCode is slower and hungrier on tokens — see [Agents](#agents-hermes-opencode).
 
 ### HyperQwen vs vLLM
 
@@ -515,7 +507,7 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 | Weights | You bring a quant | A **W4A16** path, **`-fast`**, and a **DFlash2** prepare script |
 | Speculation | Optional, several drafters | **DFlash2**, with HyperQwen Mode A/B as the check length under each job |
 | Long context | You pick KV dtype and length | **int8 96k** is the shared A/B window here |
-| WSL | Whatever you find in issues | Pin-memory flag and the Marlin allocator setting in [Issues](#issues) |
+| WSL | Whatever you find in issues | Pin-memory flag and the Marlin allocator setting in the table above |
 
 ### When llama.cpp Is the Better Tool
 
