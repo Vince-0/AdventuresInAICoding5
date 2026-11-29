@@ -485,16 +485,12 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 | What happened | What I did |
 |---------------|------------|
 | Out of memory starting HyperQwen (Marlin) | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
-| `BIND=` ignored on the venv start script | Use **`HOST=127.0.0.1`**. |
 | Thinking fills `max_tokens` and `content` is null | `enable_thinking: false` for quizzes and for OpenCode (proxy on 18021). |
 | OpenCode: `length`, `reasoning=8192`, `output=0`, no tools | Thinking used the whole output cap. Turn thinking off and set **`output` to 32k**. |
 | Use case B sticky OOM (out of memory) / WSL hard reset | Card is 24 GB; Windows/WSLg already uses **1.2 GB**, so usable is **23 GB**. **Do not raise** the KV budget above the profile default. On the **96k** profile, **lower** KV budget and cap context length. Quote then passed through **25173** prompt tokens. |
 | `VLLM_WSL2_ENABLE_PIN_MEMORY=1` fails Marlin load | Boot with **`pin_memory=0`** on this box for now. |
 | FreeToken `--moe-cache-auto` on the 4090 | Out of memory. Pin moe and KV for the comparison. |
-| Abliterated W4A16 as a drop-in (leminkozey) | Heavier than `-fast`. DFlash/MTP unpack OOMs or hard-crashes WSL. Not an invent-loop substitute unless you run `SPEC=off` and a smaller KV. |
 | A VRAM OOM sometimes kills the whole WSL distro | Same cliff as a CUDA OOM. Leave headroom. |
-| Cold compile plus stock graphs at 450 W reset WSL twice | Quiet boot (don’t spam `nvidia-smi`). Let the torch.compile cache warm. Then a stock full graph, CG=64, boots cleanly. |
-| Fat context / prefill beyond 96k | WSL/DWM (Windows Desktop Window Manager) risk. Stay on **int8 96k**; don’t raise the KV budget to “buy” more window. |
 | OpenCode can’t take the sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: `--query-file`. |
 | OpenCode Read stops around 50KB | Needed bash `tail` to reach the marker near the end. Still passed. |
 | OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
