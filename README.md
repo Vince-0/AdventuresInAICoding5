@@ -433,21 +433,30 @@ Wall clock is what you feel. **Tools** = write / read / bash / Language Server P
 
 | Arm | Pass | Wall (s) | Tools | Notes |
 |-----|------|---------:|------:|-------|
-| Direct API | yes | — | 0 | warm decode **253** tok/s (Results, n=7) |
+| Direct API | yes | — | 0 | warm decode **253** tok/s |
 | Hermes | yes | **21** | **2** | write `mergesort.py` + run the demo |
-| OpenCode | yes | **47** | **5** | write + demo + LSP (declined) + verify bash that failed its own check + fixed verify |
+| OpenCode | yes | **47** | **5** | write + demo + verify bash that failed its own check + fixed verify |
 
 **Use case B (sticky)**
 
 | Arm | Pass | Wall (s) | Tools | Notes |
 |-----|------|---------:|------:|-------|
-| Direct API | yes | — | 0 | cold TTFT **13.6** s (Results, n=15) |
+| Direct API | yes | — | 0 | cold TTFT **13.6** s |
 | Hermes | yes | **26** | **0** | prompt in as a file; exact marker, no tools |
 | OpenCode | yes | **58** | **2** | Read (truncated) + bash `tail` to reach the marker |
 
-Both harnesses passed both jobs. OpenCode did **more tool / verify work** for the same pass (A: 5 vs 2; B: 2 vs 0), and wall is about **2×** Hermes. On invent, OpenCode spent rounds proving the file; Hermes wrote and ran once. On sticky, Hermes already had the whole prompt; OpenCode had to dig through a file. An earlier Tetris build was only a smoke that `write` / `edit` / `bash` work through OpenCode — the invent vs sticky scoreboard is the tables above.
+- Both harnesses passed both jobs.
+- OpenCode did **more tool / verify work** for the same pass, and wall is about **2×** Hermes.
+- On invent, OpenCode spent rounds proving the file; Hermes wrote and ran once.
+- On sticky, Hermes already had the whole prompt; OpenCode had to dig through a file.
 
-**Token meter (cloud bill shape).** Cloud APIs charge every agent turn: full prompt (system + tools + history) plus output. Numbers below are summed from the Hermes API log and OpenCode session DB for these runs. **Input** = full prompt tokens each call (no cache discount). **Metered total** = input + output. Direct sticky is the bare `/v1` job from [Results](#results) (25173 + 9).
+**Token meter.** 
+
+Cloud APIs charge every agent turn: full prompt (system + tools + history) plus output. Numbers below are summed from the Hermes API log and OpenCode session DB for these runs. 
+
+**Input** = full prompt tokens each call (no cache discount). 
+
+**Metered total** = input + output.
 
 | Arm | API calls | Input | Output | Metered total |
 |-----|----------:|------:|-------:|--------------:|
@@ -457,9 +466,10 @@ Both harnesses passed both jobs. OpenCode did **more tool / verify work** for th
 | OpenCode A invent | 7 | 194622 | 1604 | 196226 |
 | OpenCode B sticky | 4 | 101486 | 720 | 102206 |
 
-Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** input on B (system + tools on top). OpenCode invent billed **194622** input across 7 turns — the tool surface starts at **26690** on turn one, then verify loops re-send context. That is why a “small” mergesort on a cloud model can cost like a large chat.
-
-Hermes and OpenCode both pass A/B; OpenCode is slower and hungrier on tokens.
+- Same sticky body is **25173** tokens on Direct.
+- Hermes still billed **35575** input on B (system + tools on top).
+- OpenCode invent billed **194622** input across 7 turns. The tool surface starts at **26690** on turn one, then verify loops re-send context. That is why a “small” mergesort on a cloud model can cost like a large chat.
+- Hermes and OpenCode both pass A/B; OpenCode is slower and hungrier on tokens.
 
 ---
 
