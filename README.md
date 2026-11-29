@@ -499,8 +499,6 @@ What broke, what fixed it, and what to keep.
 | OpenCode Read stops around 50KB | Use bash **`tail`** to reach the marker near the end. |
 | OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
 
-Keep in mind: Use case A and B are two jobs on one **96k** server (n=7 invent, n=15 sticky) — the upstream 381 tok/s figure is copy-from-prompt, not invent-loop. The useful part is the **recipe** (pinned vLLM 0.32.0, patches, `-fast`, DFlash2, int8 96k), not a checkpoint alone. Lookup + the prefix cache make sticky feel fast after the first fat read. Quiz score, speed, and context are separate picks.
-
 ### HyperQwen vs vLLM
 
 | | Typical vLLM | HyperQwen |
