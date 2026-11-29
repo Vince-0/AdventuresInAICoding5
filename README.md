@@ -488,7 +488,7 @@ opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 
 Protocol for running the **same** [Two Use Cases](#two-use-cases) (A invent-code, B sticky quote) through agent harnesses in front of HyperQwen. Reuse this section on later adventures: swap the server/model, keep the matrix, quality gates, and metrics.
 
-**Status:** planned (not run yet). Fill [Results Template](#results-template) after execution; edit ablations/notes in place.
+**Status:** run (HyperQwen A/B × Hermes + OpenCode). Ablations left unchecked. Artifacts: `~/LLM/bench-results/harness_ab/`.
 
 Direct API already answers: is HyperQwen fast/correct on A/B? The harness pass answers: does that still hold when plan, tools, files, and thinking share the reply budget? Treat this as a **harness layer** on top of [Results](#results), not a new use-case ladder.
 
@@ -569,38 +569,38 @@ Harness wall-clock is not the same as server decode tok/s. Log both.
 
 ### Results Template
 
-Fill after runs. Side-by-side with direct API so Agents2 does not invent a separate scoreboard.
+Filled from this adventure’s harness pass. Side-by-side with direct API so Agents2 does not invent a separate scoreboard. Harness **wall** is end-to-end feel; TTFT/decode columns stay blank when the harness did not expose stream timings (reuse [Results](#results) for server numbers).
 
-**Use case A (invent-code)**
-
-| Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
-|-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
-| Direct API (control) | | | | | | | from Results |
-| Hermes | | | | | | | |
-| OpenCode/OmO (proxy, out 32k) | | | | | | | |
-| OpenCode thinking on + out 8k | | | | | | | ablation |
-| OpenCode thinking off + out 8k | | | | | | | ablation |
-
-**Use case B (sticky ~25k)**
+**Use case A (invent-code)** — HQ draft **n=7** @96k
 
 | Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
 |-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
-| Direct API (control) | | | | | | | from Results |
-| Hermes | | | | | | | |
-| OpenCode/OmO (proxy, out 32k) | | | | | | | |
-| OpenCode B turn 2 (warm) | | | | | | | cache optional |
+| Direct API (control) | yes | — | 0.11 | **253** | 0 | ~0 | from Results warm invent (n=7) |
+| Hermes | yes | **21.07** | — | — | ~2 | ~0 | wrote `mergesort.py`; exec + doctest OK |
+| OpenCode/OmO (proxy, out 32k) | yes | **47.26** | — | — | ~5 | ~0 | write + demo + 2 verify bash; LSP declined |
+| OpenCode thinking on + out 8k | — | — | — | — | — | — | ablation not run |
+| OpenCode thinking off + out 8k | — | — | — | — | — | — | ablation not run |
+
+**Use case B (sticky ~25k)** — HQ draft **n=15** @96k; marker `UNIQUE_MARKER_QZ9_MODE_B`
+
+| Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
+|-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
+| Direct API (control) | yes | — | **13.6** | 76 | 0 | ~0 | from Results cold sticky (n=15) |
+| Hermes | yes | **25.73** | — | — | 0 | ~0 | `--query-file`; exact marker only |
+| OpenCode/OmO (proxy, out 32k) | yes | **58.39** | — | — | ~2 | ~0 | ARG_MAX → `--file` + cwd copy; Read 50KB cap → bash `tail` for marker |
+| OpenCode B turn 2 (warm) | — | — | — | — | — | — | cache optional; not run |
 
 **Checklist**
 
-- [ ] HyperQwen A n=7 @96k healthy on :18020
-- [ ] Proxy :18021 forcing thinking off + raising low max_tokens
-- [ ] Hermes A quality + metrics logged
-- [ ] OpenCode A quality + metrics logged
+- [x] HyperQwen A n=7 @96k healthy on :18020
+- [x] Proxy :18021 forcing thinking off + raising low max_tokens
+- [x] Hermes A quality + metrics logged
+- [x] OpenCode A quality + metrics logged
 - [ ] OpenCode A ablations logged
-- [ ] HyperQwen B n=15 restarted
-- [ ] Hermes B sticky pass + metrics logged
-- [ ] OpenCode B sticky pass + metrics logged
-- [ ] Results template filled; What I learned confirmed or revised
+- [x] HyperQwen B n=15 restarted
+- [x] Hermes B sticky pass + metrics logged
+- [x] OpenCode B sticky pass + metrics logged
+- [x] Results template filled; What I learned confirmed or revised
 
 **Reuse on a later adventure**
 
@@ -627,6 +627,10 @@ Fill after runs. Side-by-side with direct API so Agents2 does not invent a separ
 | A VRAM OOM sometimes kills the whole WSL distro | Same cliff as a CUDA OOM. Leave headroom. |
 | Cold compile plus stock graphs at 450 W reset WSL twice | Quiet boot (don’t spam `nvidia-smi`). Let the torch.compile cache warm. Then a stock full graph, CG=64, boots cleanly. |
 | Fat context / prefill beyond 96k | WSL/DWM (Windows Desktop Window Manager) risk. Stay on **int8 96k**; don’t raise the KV budget to “buy” more window. |
+| `start_qwen` parent exits while vLLM still boots (Agents2 B restart looked “DEAD”) | Wait on **`/health`**, not on the start-script process. Effective-config lines alone do not mean the engine died. |
+| OpenCode CLI: sticky prompt ~152k chars → `Argument list too long` | Do not put the full ~25k sticky text in argv. Copy into the workdir and pass **`--file=…`** (or a short message that points at the file). Hermes: **`--query-file`**. |
+| OpenCode `Read` truncates ~50KB on the sticky file | Agent could not see the marker near EOF from `Read` alone. It used **bash `wc`/`tail`** and still passed. Fat sticky-as-file is not the same as one-shot chat prefill. |
+| OpenCode provider `context` **65536** while server is **96k** | Enough for this ~25k sticky. Raise toward 96k before a real fat `/plan` harness job. |
 
 ---
 
@@ -635,7 +639,7 @@ Fill after runs. Side-by-side with direct API so Agents2 does not invent a separ
 1. **Use case A and Use case B are two jobs on one server.** Shared **96k**; A is invent (n=7), B is sticky (n=15 when copying the prompt). The upstream 381 tok/s figure is copy-from-prompt, not invent-loop.
 2. **The useful part is the recipe.** Pinned vLLM 0.32.0, the patch set, `-fast` weights, DFlash2, and **int8 96k**. A checkpoint by itself is not that.
 3. **Lookup and the prefix cache are what make sticky agents feel fast.** Mode B (15) helps when the answer reuses the prompt. The prefix cache makes the second turn cheap after the slow first read.
-4. **Daily = int8 96k.** That is the biggest stable usable window here. Fat prefills past it can still WSL-reset or DWM-crash the desktop. Next: real harness at 96k.
+4. **Daily = int8 96k.** That is the biggest stable usable window here. Fat prefills past it can still WSL-reset or DWM-crash the desktop. Agents2: Hermes/OpenCode both pass A invent and B sticky on that window; OpenCode wall is ~2× Hermes (extra tool/verify loops; sticky needs file+bash because of argv/Read limits).
 5. **Quiz score, speed, and context are separate.** Use case A is faster than gpt-oss on this 4090 and loses the quiz (14 vs 20 out of 24). Pick the server for the job.
 6. **The WSL allocator setting is part of the install.** `max_split_size_mb:128` was required on driver 610.x.
 7. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
