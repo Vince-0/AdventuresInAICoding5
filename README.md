@@ -423,7 +423,8 @@ People usually ask one question: how many tokens per second? That misses this wr
 
 - HyperQwen wins invent decode
 - llama MTP keeps the larger context
-- FreeToken for VRAM to RAM offload allows for a much bigger model to be deployed however that first token takes very long to achieve because experts are transversing PCI-e bridge. 
+- FreeToken dense cold TTFT @ 821s is because the embeddings sit in system RAM and the weights already fill the 24 GB
+  card, so the first long read has to build the whole scratchpad with almost no spare GPU memory.
 
 ---
 
