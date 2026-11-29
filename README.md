@@ -422,30 +422,12 @@ People usually ask one question: how many tokens per second? That misses this wr
 
 ## Agents (Hermes, OpenCode)
 
-[Results](#results) measures the **server**: hit `/v1`, invent mergesort, sticky quote. Real coding puts a harness in front — Hermes or OpenCode — that plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the **same** [Two Use Cases](#two-use-cases) through those harnesses.
+The above measures the **server API directly**. Real coding puts a harness in front like Hermes or OpenCode which plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the two use cases through those harnesses to get a feel for a more realistic user interaction.
 
-**Wiring.** Hermes can turn thinking off in model config, so it talks to **:18020**. OpenCode did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens`. OpenCode needs **`output: 32768`** (8192 was too small) and concurrency **1** on this 4090. Its `context` is still **65536** while the server is **96k** — enough for this sticky; raise it before a fat `/plan`.
+**Wiring.** 
+Hermes can turn thinking off in model config. OpenCode did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens`. OpenCode needs **`output: 32768`** (8192 was too small) and concurrency **1** on this 4090.
 
-```text
-# Hermes / direct
-base_url = http://127.0.0.1:18020/v1
-model    = qwen3.8-27b
-
-# OpenCode (via proxy)
-base_url = http://127.0.0.1:18021/v1
-model    = hyperqwen/qwen3.8-27b   # ~/.config/opencode/opencode.json
-```
-
-```bash
-export HYPERQWEN_API_KEY="$(grep '^VLLM_API_KEY=' $HOME/LLM/HyperQwen/.env | cut -d= -f2)"
-python3 $HOME/LLM/HyperQwen/bench-results/thinking_off_proxy.py &   # :18021
-```
-
-HyperQwen stayed on the shared **96k** window (A draft **n=7**, restart for B at **n=15**). Same mergesort invent prompt; same sticky document (**25173** prompt tokens on Direct) and “quote the secret phrase.” Pass = mergesort runs and sorts; sticky reply contains the marker.
-
-One setup lesson drove the wiring: with thinking **on** and OpenCode `output: 8192`, a step finished `finish_reason=length` with about **8192** reasoning tokens, **0** output, and **no tools**. Thinking **off** + **32k** output called tools right away. Fixes live in [Lessons](#lessons).
-
-Wall clock is what you feel. **Tools** = write / read / bash / LSP steps from the harness log (hand count). Server TTFT / decode stay in [Results](#results).
+Wall clock is what you feel. **Tools** = write / read / bash / LSP steps from the harness log.
 
 **Use case A (invent)**
 
