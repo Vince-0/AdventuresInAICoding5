@@ -483,25 +483,25 @@ opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 
 Same mergesort invent prompt. Same about-25k sticky document and “quote the secret phrase.” Same pass rules as [Two Use Cases](#two-use-cases): the mergesort must run and sort; the sticky reply must contain the marker. HyperQwen stayed on the shared **96k** window (A draft **n=7**, then restart for B at **n=15**). Hermes talked to **:18020**. OpenCode used the thinking-off proxy on **:18021**.
 
-Wall clock is what you feel. Server TTFT / decode stay in [Results](#results).
+Wall clock is what you feel. **Tools** = write / read / bash / LSP steps counted from the harness log (hand count; not a separate timer). Server TTFT / decode stay in [Results](#results) — the harnesses did not expose stream timings here.
 
 **Use case A (invent)**
 
-| Arm | Pass | Wall (s) | Notes |
-|-----|------|---------:|-------|
-| Direct API | yes | — | warm decode **253** tok/s (Results, n=7) |
-| Hermes | yes | **21** | wrote `mergesort.py`; ran clean |
-| OpenCode | yes | **47** | wrote it, then ran extra checks |
+| Arm | Pass | Wall (s) | Tools | Notes |
+|-----|------|---------:|------:|-------|
+| Direct API | yes | — | 0 | warm decode **253** tok/s (Results, n=7) |
+| Hermes | yes | **21** | **2** | write `mergesort.py` + run the demo |
+| OpenCode | yes | **47** | **5** | write + demo + LSP (declined) + verify bash that failed its own check + fixed verify |
 
 **Use case B (sticky)**
 
-| Arm | Pass | Wall (s) | Notes |
-|-----|------|---------:|-------|
-| Direct API | yes | — | cold TTFT **13.6** s (Results, n=15) |
-| Hermes | yes | **26** | exact marker, no tools |
-| OpenCode | yes | **58** | got the marker after reading the file |
+| Arm | Pass | Wall (s) | Tools | Notes |
+|-----|------|---------:|------:|-------|
+| Direct API | yes | — | 0 | cold TTFT **13.6** s (Results, n=15) |
+| Hermes | yes | **26** | **0** | prompt in as a file; exact marker, no tools |
+| OpenCode | yes | **58** | **2** | Read (truncated) + bash `tail` to reach the marker |
 
-Both harnesses passed both jobs. OpenCode took about twice as long as Hermes: more tool / verify loops on invent, and on sticky it could not paste the fat prompt the simple way.
+Both harnesses passed both jobs. The interesting compare is not only wall time: OpenCode did **more tool / verify work** for the same pass (A: 5 vs 2; B: 2 vs 0), and that lines up with wall being about **2×** Hermes. On invent, OpenCode spent rounds proving the file; Hermes wrote and ran once. On sticky, Hermes already had the whole prompt; OpenCode had to dig through a file.
 
 Rough edges on that sticky OpenCode run:
 
