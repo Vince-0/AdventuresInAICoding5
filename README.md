@@ -483,7 +483,7 @@ Hermes and OpenCode both pass A/B; OpenCode is slower and hungrier on tokens.
 
 ## Lessons
 
-What broke, what fixed it, and what to keep.
+What broke and what fixed it.
 
 | Problem | Fix |
 |---------|-----|
