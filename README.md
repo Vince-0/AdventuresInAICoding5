@@ -26,8 +26,7 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
   - [When llama.cpp Is the Better Tool](#when-llamacpp-is-the-better-tool)
-  - [What I'd Use](#what-id-use)
-- [Reflections](#reflections)
+  - [What I'd Use at 24GB VRAM](#what-id-use-at-24gb-vram)
 
 ## What
 
@@ -525,7 +524,9 @@ When size becomes the product: fat /plan, multi-file refactors, long error logs,
 At that point 180k is a real advantage not because the model is smarter, but because the harness can keep more of the job visible without re-feeding or summarizing. 
 
 Practical ranking for harness users:
-  1. Tools + thinking/output budget (your OpenCode 8k/thinking failure) — usually the first blocker
+  1. Tools + thinking/output budget (OpenCode’s 8k/thinking failure) — usually the first blocker
   2. Decode speed / snappiness on invent-loop turns
   3. Reliable 65–96k usable window
   4. 180k+ context is valuable for big-repo / long-session work, optional for “write this function / fix this file”
+
+So: **HyperQwen @ 96k** for daily invent-loop on this card; **llama.cpp MTP @ 180k** when the harness needs a bigger sticky ceiling.
