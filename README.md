@@ -23,8 +23,6 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
     - [DFlash2 vs MTP vs DSpine](#dflash2-vs-mtp-vs-dspine)
 - [Results](#results)
 - [Agents (Hermes, OpenCode, OmO)](#agents-hermes-opencode-omo)
-  - [OpenCode on This Server](#opencode-on-this-server)
-- [Agents2](#agents2)
 - [Issues](#issues)
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
@@ -425,65 +423,30 @@ People usually ask one question: how many tokens per second? That misses this wr
 
 ## Agents (Hermes, OpenCode, OmO)
 
-Results above hit the OpenAI-compatible API **directly**. That measures the **server** on Use case A/B (invent-code speed, sticky TTFT). Real coding agents don’t call the API that way: a harness sits in front, plans, calls tools, writes files, and shares the reply budget with thinking and tool JSON. Running the **same** Use case A/B through Hermes or OpenCode/OmO asks a different question: does invent / sticky still work when the job is an agent loop, not a single chat completion?
+[Results](#results) measures the **server**: hit `/v1`, invent mergesort, sticky quote. Real coding puts a harness in front — Hermes or OpenCode — that plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the **same** [Two Use Cases](#two-use-cases) through those harnesses.
 
-Same pattern as earlier adventures: local server + harness in front. This time the harness can plan, call tools, and write files.
+**Wiring.** Hermes can turn thinking off in model config, so it talks to **:18020**. OpenCode / OmO did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens`. OpenCode needs **`output: 32768`** (8192 was too small) and concurrency **1** on this 4090. Its `context` is still **65536** while the server is **96k** — enough for this sticky; raise it before a fat `/plan`.
 
 ```text
-# Direct API, Hermes, short tests
+# Hermes / direct
 base_url = http://127.0.0.1:18020/v1
 model    = qwen3.8-27b
-# Prefer chat_template_kwargs.enable_thinking=false
 
-# OpenCode + oh-my-openagent (OmO)
-# The proxy turns thinking off and raises max_tokens if the client sends a tiny cap.
-base_url = http://127.0.0.1:18021/v1   # proxy in front of :18020
-model    = hyperqwen/qwen3.8-27b       # $HOME/.config/opencode/opencode.json
+# OpenCode + OmO (via proxy)
+base_url = http://127.0.0.1:18021/v1
+model    = hyperqwen/qwen3.8-27b   # ~/.config/opencode/opencode.json
 ```
-
-**Hermes** can set thinking off and reply budget in the chat-template kwargs or model config, so it talks to **:18020** directly. **OpenCode / OmO** did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens` before forwarding to HyperQwen.
-
-### OpenCode on This Server
-
-I wanted HyperQwen behind an OpenCode-style agent: plan, tools, files. Invent-loop tok/s alone does not show whether that loop works. 
-
-The Tetris run is **Use case A**. A sizeable-repo `/plan` is **Use case B** on the **same 96k** window (raise OpenCode `context` toward 96k).
-
-What ran:
-
-| Layer | Setting |
-|-------|---------|
-| Server | Use case A invent-loop: `SPEC=dflash2`, n=7, **65k** window, port 18020 |
-| Harness | OpenCode + `oh-my-openagent@latest`. Agents in `$HOME/.omo/omo.jsonc` point at `hyperqwen/qwen3.8-27b`. |
-| Proxy | `HyperQwen/bench-results/thinking_off_proxy.py` on port **18021**. Forces `enable_thinking=false` and raises `max_tokens` if it is too low. |
-| OpenCode limits | `context: 65536`, **`output: 32768`**. It was **8192**, which was too small. |
-| GPU concurrency | `background_task.providerConcurrency.hyperqwen: 1` |
-
-What I learned:
-
-1. **Thinking ate the tool budget.** With thinking on and `limit.output: 8192`, a Tetris step finished with `finish_reason=length`, about **8192 reasoning tokens**, **0 output tokens**, and **no tool calls**. The same prompt with thinking off called tools right away. For an agent loop, turn thinking off, or give reasoning a budget large enough that tools still fit.
-2. **8192 was an OpenCode limit, not a HyperQwen limit.**. Use case A’s window here is 65k total. A practical output cap is **16k–32k** (I use **32768**), so the prompt, tools, and history still fit. Later steps were often already **20k–40k** of input. Do not set the output cap equal to `max_model_len`.
-3. **Tool calling works.** HyperQwen’s `qwen3_coder` path, through OpenCode’s OpenAI-compatible client, did multi-step `write` / `edit` / `bash`. Try a one-file write before a large job.
-4. **The prefix cache matters.** Later agent turns showed a large **`cache.read`**. A **65k** window was enough for a small web game. A bigger repo is Use case B on **96k**: test whether that ceiling is enough in a real session.
-5. **How I run it.** Port 18020 for invent-loop chat and short tests. Port 18021 (the proxy) for OpenCode/OmO. `--auto` for unattended runs. Keep HyperQwen concurrency at **1** on this 4090.
 
 ```bash
-# Boot HyperQwen, then:
 export HYPERQWEN_API_KEY="$(grep '^VLLM_API_KEY=' $HOME/LLM/HyperQwen/.env | cut -d= -f2)"
 python3 $HOME/LLM/HyperQwen/bench-results/thinking_off_proxy.py &   # :18021
-export PATH="$HOME/.bun/bin:$HOME/.opencode/bin:$PATH"
-opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 ```
 
----
+HyperQwen stayed on the shared **96k** window (A draft **n=7**, restart for B at **n=15**). Same mergesort invent prompt; same sticky document (**25173** prompt tokens on Direct) and “quote the secret phrase.” Pass = mergesort runs and sorts; sticky reply contains the marker.
 
-## Agents2
+One setup lesson drove the wiring: with thinking **on** and OpenCode `output: 8192`, a step finished `finish_reason=length` with about **8192** reasoning tokens, **0** output, and **no tools**. Thinking **off** + **32k** output called tools right away. Fixes live in [Issues](#issues).
 
-[Results](#results) asks: is HyperQwen fast and correct on Use case A and B when you hit the API directly? That is the **server**. Real coding rarely feels like that. You put a harness in front — Hermes or OpenCode — and it plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the **same** two jobs through those harnesses.
-
-Same mergesort invent prompt. Same about-25k sticky document and “quote the secret phrase.” Same pass rules as [Two Use Cases](#two-use-cases): the mergesort must run and sort; the sticky reply must contain the marker. HyperQwen stayed on the shared **96k** window (A draft **n=7**, then restart for B at **n=15**). Hermes talked to **:18020**. OpenCode used the thinking-off proxy on **:18021**.
-
-Wall clock is what you feel. **Tools** = write / read / bash / LSP steps counted from the harness log (hand count; not a separate timer). Server TTFT / decode stay in [Results](#results) — the harnesses did not expose stream timings here.
+Wall clock is what you feel. **Tools** = write / read / bash / LSP steps from the harness log (hand count). Server TTFT / decode stay in [Results](#results).
 
 **Use case A (invent)**
 
@@ -501,17 +464,9 @@ Wall clock is what you feel. **Tools** = write / read / bash / LSP steps counted
 | Hermes | yes | **26** | **0** | prompt in as a file; exact marker, no tools |
 | OpenCode | yes | **58** | **2** | Read (truncated) + bash `tail` to reach the marker |
 
-Both harnesses passed both jobs. The interesting compare is not only wall time: OpenCode did **more tool / verify work** for the same pass (A: 5 vs 2; B: 2 vs 0), and that lines up with wall being about **2×** Hermes. On invent, OpenCode spent rounds proving the file; Hermes wrote and ran once. On sticky, Hermes already had the whole prompt; OpenCode had to dig through a file.
+Both harnesses passed both jobs. OpenCode did **more tool / verify work** for the same pass (A: 5 vs 2; B: 2 vs 0), and wall is about **2×** Hermes. On invent, OpenCode spent rounds proving the file; Hermes wrote and ran once. On sticky, Hermes already had the whole prompt; OpenCode had to dig through a file. An earlier Tetris build was only a smoke that `write` / `edit` / `bash` work through OmO — the invent vs sticky scoreboard is the tables above.
 
-Rough edges on that sticky OpenCode run:
-
-- OpenCode can’t take the ~152k sticky prompt on the command line → put the file in the workdir (or attach it)
-- OpenCode Read stops around 50KB → needed bash `tail` to reach the marker near the end
-- OpenCode’s context setting is still 65k (server is 96k; fine for this sticky)
-
-I did not re-break “thinking on + tiny output” here; that lesson already sits under [OpenCode on This Server](#opencode-on-this-server).
-
-**Token meter (cloud bill shape).** Cloud APIs charge every agent turn: full prompt (system + tools + history) plus output. Numbers below are summed from the real Hermes API log and OpenCode session DB for these runs. **Input** = full prompt tokens each call (no cache discount). **Metered total** = input + output. Direct sticky is the bare `/v1` job from [Results](#results) (25173 + 9).
+**Token meter (cloud bill shape).** Cloud APIs charge every agent turn: full prompt (system + tools + history) plus output. Numbers below are summed from the Hermes API log and OpenCode session DB for these runs. **Input** = full prompt tokens each call (no cache discount). **Metered total** = input + output. Direct sticky is the bare `/v1` job from [Results](#results) (25173 + 9).
 
 | Arm | API calls | Input | Output | Metered total |
 |-----|----------:|------:|-------:|--------------:|
@@ -534,14 +489,14 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 | `BIND=` ignored on the venv start script | Use **`HOST=127.0.0.1`**. |
 | Thinking fills `max_tokens` and `content` is null | `enable_thinking: false` for quizzes and for OpenCode/OmO (proxy on 18021). |
 | OpenCode: `length`, `reasoning=8192`, `output=0`, no tools | Thinking used the whole output cap. Turn thinking off and set **`output` to 32k**. |
-| Use case B sticky OOM (out of memory) / WSL hard reset | Card is 24 GB; Windows/WSLg already uses **1.2 GB**, so usable is **23 GB**. **Do not raise** the KV budget above the profile default. On the **96k** profile, **lower** KV budget and cap context length. Quote then passed through **25138** prompt tokens (targets 4k→24k). |
+| Use case B sticky OOM (out of memory) / WSL hard reset | Card is 24 GB; Windows/WSLg already uses **1.2 GB**, so usable is **23 GB**. **Do not raise** the KV budget above the profile default. On the **96k** profile, **lower** KV budget and cap context length. Quote then passed through **25173** prompt tokens. |
 | `VLLM_WSL2_ENABLE_PIN_MEMORY=1` fails Marlin load | Boot with **`pin_memory=0`** on this box for now. |
 | FreeToken `--moe-cache-auto` on the 4090 | Out of memory. Pin moe and KV for the comparison. |
 | Abliterated W4A16 as a drop-in (leminkozey) | Heavier than `-fast`. DFlash/MTP unpack OOMs or hard-crashes WSL. Not an invent-loop substitute unless you run `SPEC=off` and a smaller KV. |
 | A VRAM OOM sometimes kills the whole WSL distro | Same cliff as a CUDA OOM. Leave headroom. |
 | Cold compile plus stock graphs at 450 W reset WSL twice | Quiet boot (don’t spam `nvidia-smi`). Let the torch.compile cache warm. Then a stock full graph, CG=64, boots cleanly. |
 | Fat context / prefill beyond 96k | WSL/DWM (Windows Desktop Window Manager) risk. Stay on **int8 96k**; don’t raise the KV budget to “buy” more window. |
-| OpenCode can’t take the ~152k sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: `--query-file`. |
+| OpenCode can’t take the sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: `--query-file`. |
 | OpenCode Read stops around 50KB | Needed bash `tail` to reach the marker near the end. Still passed. |
 | OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
 
@@ -556,7 +511,7 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 5. **Quiz score, speed, and context are separate.** Use case A is faster than gpt-oss on this 4090 and loses the quiz (14 vs 20 out of 24). Pick the server for the job.
 6. **The WSL allocator setting is part of the install.** `max_split_size_mb:128` was required on driver 610.x.
 7. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
-8. **An agent harness is not a chat quiz.** OpenCode/OmO needs thinking off, a large `limit.output` (about 32k here), and a small proxy. 8k with thinking on returns no tool calls and no error that says why.
+8. **An agent harness is not a chat quiz.** See [Agents](#agents-hermes-opencode-omo): thinking off, proxy on **18021**, `output` **32k**. Same A/B jobs; OpenCode burns more tools and tokens than Hermes for the same pass.
 
 ### HyperQwen vs vLLM
 
@@ -584,6 +539,6 @@ Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-com
 
 ## Reflections
 
-On a 4090 with about 27 GB of system RAM, both use cases share a **96k** window, the **real ceiling to stress in user/harness sessions** on this WSL box (still short of many 128k–200k+ clouds). Usable VRAM is about **23 GB** after Windows/WSLg. Fresh A/B invent-**code** (mergesort) decode: **A 234 / B 177** tok/s (quality 3/3 both; n=15 is slower on invent-code). Sticky quote through **25138** prompt tokens. 
+On a 4090 with about 27 GB of system RAM, both use cases share a **96k** window, the **real ceiling to stress in user/harness sessions** on this WSL box (still short of many 128k–200k+ clouds). Usable VRAM is about **23 GB** after Windows/WSLg. Fresh A/B invent-**code** (mergesort) decode: **A 234 / B 177** tok/s (quality 3/3 both; n=15 is slower on invent-code). Sticky quote through **25173** prompt tokens. 
 
 HyperQwen gave a fast Qwen3.8-27B server but llama.cpp MTP gave a sufficiently fast Qwen3.8-27B server with much larger context.
