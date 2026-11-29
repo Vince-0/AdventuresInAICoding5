@@ -487,8 +487,7 @@ What broke and what fixed it.
 
 | Problem | Fix |
 |---------|-----|
-| Out of memory (**OOM**) | The GPU (or WSL) runs out of memory. Recurring limit on this box — the rows below are the OOM cases. |
-| Out of memory starting HyperQwen (Marlin) | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
+| Out of memory (**OOM**) starting HyperQwen | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
 | Sticky paste OOMs or hard-resets WSL | Usable VRAM is about **23 GB** after Windows. Do not raise the KV budget. On **96k**, lower KV; sticky quote at **25173** tokens is the safe size here. |
 | FreeToken `--moe-cache-auto` OOMs on the 4090 | Pin moe and KV by hand for the comparison. |
 | A VRAM OOM can kill the whole WSL distro | Leave headroom. |
