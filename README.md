@@ -477,6 +477,8 @@ Both harnesses passed both jobs. OpenCode did **more tool / verify work** for th
 
 Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** input on B (system + tools on top). OpenCode invent billed **194622** input across 7 turns — the tool surface starts at **26690** on turn one, then verify loops re-send context. That is why a “small” mergesort on a cloud model can cost like a large chat.
 
+Hermes and OpenCode both pass A/B; OpenCode is slower and hungrier on tokens.
+
 ---
 
 ## Lessons
@@ -497,7 +499,7 @@ What broke, what fixed it, and what to keep.
 | OpenCode Read stops around 50KB | Use bash **`tail`** to reach the marker near the end. |
 | OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
 
-Keep in mind: Use case A and B are two jobs on one **96k** server (n=7 invent, n=15 sticky) — the upstream 381 tok/s figure is copy-from-prompt, not invent-loop. The useful part is the **recipe** (pinned vLLM 0.32.0, patches, `-fast`, DFlash2, int8 96k), not a checkpoint alone. Lookup + the prefix cache make sticky feel fast after the first fat read. Quiz score, speed, and context are separate picks. Hermes and OpenCode both pass A/B; OpenCode is slower and hungrier on tokens — see [Agents](#agents-hermes-opencode).
+Keep in mind: Use case A and B are two jobs on one **96k** server (n=7 invent, n=15 sticky) — the upstream 381 tok/s figure is copy-from-prompt, not invent-loop. The useful part is the **recipe** (pinned vLLM 0.32.0, patches, `-fast`, DFlash2, int8 96k), not a checkpoint alone. Lookup + the prefix cache make sticky feel fast after the first fat read. Quiz score, speed, and context are separate picks.
 
 ### HyperQwen vs vLLM
 
