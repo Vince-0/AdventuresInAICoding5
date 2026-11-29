@@ -510,7 +510,7 @@ What broke and what fixed it.
 
 ### When llama.cpp Is the Better Tool
 
-Use llama.cpp for the GGUF ecosystem, for MTP on small models, or for abliterated GGUF trials.
+Use llama.cpp for the GGUF ecosystem or for MTP on small models.
 
 Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-compatible API.
 
