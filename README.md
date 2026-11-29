@@ -506,16 +506,26 @@ Use llama.cpp for the GGUF ecosystem or for MTP on small models.
 
 Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-compatible API.
 
-### What I'd Use
+### What I'd Use at 24GB VRAM
 
-- Leave **Use case A @ 96k** for daily invent-loop.
-- For **OpenCode**, use the thinking-off proxy on **port 18021** and **`limit.output: 32768`** (raise OpenCode `context` toward 96k when the client allows).
-- Flip to **Use case B** for sticky quote research/refactor.
+I still like llama MTP @ 180k context and 90 tok/s.
 
----
+HyperQwen @ 96k context and 177-234 tok/s is blazing fast.
 
-## Reflections
+Context size is important as a ceiling for hard sessions, not as the main reason a harness feels good for ordinary coding.
 
-On a 4090 with about 27 GB of system RAM, both use cases share a **96k** window, the **real ceiling to stress in user/harness sessions** on this WSL box (still short of many 128k–200k+ clouds). Usable VRAM is about **23 GB** after Windows/WSLg. 
+Most of the time, 96k context is enough. 
 
-HyperQwen gave a fast Qwen3.8-27B server but llama.cpp MTP gave a sufficiently fast Qwen3.8-27B server with much larger context.
+A good harness doesn’t dump the whole repo into one prompt. It reads files, edits, runs commands, and keeps a working set. 
+
+Wall time and token bill were driven more by tool loops and system/tool overhead than by hitting the window ceiling.
+
+When size becomes the product: fat /plan, multi-file refactors, long error logs, or “keep the last N tool turns + several big files.” That’s Use case B. 
+
+At that point 180k is a real advantage not because the model is smarter, but because the harness can keep more of the job visible without re-feeding or summarizing. 
+
+Practical ranking for harness users:
+  1. Tools + thinking/output budget (your OpenCode 8k/thinking failure) — usually the first blocker
+  2. Decode speed / snappiness on invent-loop turns
+  3. Reliable 65–96k usable window
+  4. 180k+ context is valuable for big-repo / long-session work, optional for “write this function / fix this file”
