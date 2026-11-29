@@ -524,6 +524,6 @@ Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-com
 
 ## Reflections
 
-On a 4090 with about 27 GB of system RAM, both use cases share a **96k** window, the **real ceiling to stress in user/harness sessions** on this WSL box (still short of many 128k–200k+ clouds). Usable VRAM is about **23 GB** after Windows/WSLg. Fresh A/B invent-**code** (mergesort) decode: **A 234 / B 177** tok/s (quality 3/3 both; n=15 is slower on invent-code). Sticky quote through **25173** prompt tokens. 
+On a 4090 with about 27 GB of system RAM, both use cases share a **96k** window, the **real ceiling to stress in user/harness sessions** on this WSL box (still short of many 128k–200k+ clouds). Usable VRAM is about **23 GB** after Windows/WSLg. 
 
 HyperQwen gave a fast Qwen3.8-27B server but llama.cpp MTP gave a sufficiently fast Qwen3.8-27B server with much larger context.
