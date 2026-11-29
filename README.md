@@ -516,15 +516,13 @@ Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-com
 
 ---
 
-## What I'd Use at 24GB VRAM
+## What I'd Use at 24GB VRAM for Qwen3.8
 
-I still like llama MTP @ 180k context and 90 tok/s.
+I still prefer llama MTP @ 180k context and 90 tok/s.
 
 HyperQwen @ 96k context and 177-234 tok/s is blazing fast.
 
-Context size is important as a ceiling for hard sessions, not as the main reason a harness feels good for ordinary coding.
-
-Most of the time, 96k context is enough. 
+Context size is important as a ceiling for hard sessions, not as the main reason a harness feels good for ordinary coding but llama MTP 90 tok/s is good enough.
 
 A good harness doesn’t dump the whole repo into one prompt. It reads files, edits, runs commands, and keeps a working set. 
 
