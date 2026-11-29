@@ -491,7 +491,6 @@ What broke and what fixed it.
 | Sticky paste OOMs or hard-resets WSL | Usable VRAM is about **23 GB** after Windows. Do not raise the KV budget. On **96k**, lower KV; sticky quote at **25173** tokens is the safe size here. |
 | FreeToken `--moe-cache-auto` OOMs on the 4090 | Pin moe and KV by hand for the comparison. |
 | A VRAM OOM can kill the whole WSL distro | Leave headroom (example: **`GPU_UTIL=0.90`**). |
-| Abliterated W4A16 blows the VRAM budget | Stick to stock **`-fast`** for daily invent. |
 | Pin-memory flag fails Marlin load | Boot with **`pin_memory=0`**. |
 | Thinking fills the reply; content is empty | Turn thinking off (`enable_thinking: false`). For OpenCode use the proxy on **18021**. |
 | OpenCode finishes with `length`, no tools | Thinking ate the output cap. Thinking off and set **`output` to 32k**. |
