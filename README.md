@@ -24,6 +24,14 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
 - [Results](#results)
 - [Agents (Hermes, OpenCode, OmO)](#agents-hermes-opencode-omo)
   - [OpenCode on This Server](#opencode-on-this-server)
+- [Agents2](#agents2)
+  - [Fit in the Investigation](#fit-in-the-investigation)
+  - [Matrix](#matrix)
+  - [Quality Gates](#quality-gates)
+  - [Speed Metrics](#speed-metrics)
+  - [Run Order](#run-order)
+  - [Scope](#scope)
+  - [Results Template](#results-template)
 - [Issues](#issues)
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
@@ -473,6 +481,133 @@ python3 $HOME/LLM/HyperQwen/bench-results/thinking_off_proxy.py &   # :18021
 export PATH="$HOME/.bun/bin:$HOME/.opencode/bin:$PATH"
 opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 ```
+
+---
+
+## Agents2
+
+Protocol for running the **same** [Two Use Cases](#two-use-cases) (A invent-code, B sticky quote) through agent harnesses in front of HyperQwen. Reuse this section on later adventures: swap the server/model, keep the matrix, quality gates, and metrics.
+
+**Status:** planned (not run yet). Fill [Results Template](#results-template) after execution; edit ablations/notes in place.
+
+Direct API already answers: is HyperQwen fast/correct on A/B? The harness pass answers: does that still hold when plan, tools, files, and thinking share the reply budget? Treat this as a **harness layer** on top of [Results](#results), not a new use-case ladder.
+
+### Fit in the Investigation
+
+| Layer | Question | Where |
+|-------|----------|--------|
+| Server | A/B on bare `/v1` | [Results](#results) |
+| Harness | Same A/B through Hermes and OpenCode/OmO | This section |
+
+Keep prompts identical to Two Use Cases (mergesort invent-code; about 25k sticky quote). Do not substitute fizzbuzz, Tetris, or other anecdotes as A/B.
+
+### Matrix
+
+Minimum arms:
+
+1. **Control** — direct API (reuse Results; optional re-smoke).
+2. **Hermes** → `:18020`, thinking off in model / chat-template config.
+3. **OpenCode / OmO** → `:18021` thinking-off proxy, `output` 32k, provider concurrency 1.
+4. **Ablations** (OpenCode only, short runs; prove [What I learned](#opencode-on-this-server)):
+   - thinking **on** + output **8k** → expect `finish_reason=length`, no tools
+   - thinking **off** + output **8k** → may still starve tools on longer A
+   - thinking **off** + output **32k** + proxy → expect tools OK
+
+**Server fixed for this adventure:** HyperQwen DFlash2, shared **96k** window when the harness allows (document if OpenCode context stays lower). Use case A draft **n=7**; Use case B draft **n=15** (restart). One GPU job at a time.
+
+### Quality Gates
+
+**Use case A — invent**
+
+- Same mergesort prompt; completion budget large enough to finish (about 1536+ tokens; harness output cap high enough).
+- Prefer harness that **writes a `.py` file** (OpenCode `write`) or returns code in the final message (Hermes).
+- Pass: extract → exec → fixed + random int lists sort correctly (**3/3**, or 1 cold + 2 warm if cost matters).
+- Log (do not replace quality): tool calls happened; no empty content with `finish_reason=length`; thinking tokens about 0 when thinking is off.
+
+**Use case B — sticky**
+
+- Same about 25k doc + “quote the secret phrase…” (calibrated target so prompt tokens match Results, about 25173).
+- Pass: marker present in the final reply (and/or in a written file if the agent writes one).
+- Optional later (out of first bakeoff): real `/plan` on a fixture repo — do not mix into the first matrix.
+
+### Speed Metrics
+
+Harness wall-clock is not the same as server decode tok/s. Log both.
+
+| Metric | How | Why |
+|--------|-----|-----|
+| **Harness wall (s)** | Clock around the one-shot / `opencode run` | What you feel |
+| **TTFT (s)** | If the harness streams; else omit | Cold B still about first token |
+| **Completion tok/s** | From usage if the API exposes it | Compare to Results warm/cold decode |
+| **Tool rounds** | Count `write` / `edit` / `bash` | Agent overhead |
+| **Thinking / content / tool tokens** | Response or proxy log | Validates “thinking ate budget” |
+| **`cache.read` / prefix hit** | OpenCode stats if present | Validates prefix cache on B turn 2 |
+
+### Run Order
+
+1. Boot HyperQwen A (n=7, 96k); start thinking-off proxy on 18021.
+2. Hermes A → OpenCode A (quality + wall).
+3. OpenCode A ablations (thinking on / 8k) — one short shot each.
+4. Restart HyperQwen B (n=15); Hermes B → OpenCode B sticky.
+5. Optional: second sticky turn (warm) for cache note only.
+6. Write artifacts (JSON/MD under a local `bench-results/harness_ab/` or adventure-local folder) and fill the template below.
+7. Update Agents narrative: harness A/B matrix is the compare; Tetris stays a “tools work” footnote if kept.
+
+### Scope
+
+**In**
+
+- HyperQwen only behind Hermes + OpenCode/OmO
+- Same A/B prompts and quality gates as Two Use Cases / Results
+- Ablations that re-check thinking / output-cap lessons
+
+**Out (for now)**
+
+- MTP / DSpine / FreeToken through harnesses
+- Multi-file `/plan` as Use case B
+- Long multi-hour agent trajectories beyond one A job and one B job
+
+### Results Template
+
+Fill after runs. Side-by-side with direct API so Agents2 does not invent a separate scoreboard.
+
+**Use case A (invent-code)**
+
+| Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
+|-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
+| Direct API (control) | | | | | | | from Results |
+| Hermes | | | | | | | |
+| OpenCode/OmO (proxy, out 32k) | | | | | | | |
+| OpenCode thinking on + out 8k | | | | | | | ablation |
+| OpenCode thinking off + out 8k | | | | | | | ablation |
+
+**Use case B (sticky ~25k)**
+
+| Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
+|-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
+| Direct API (control) | | | | | | | from Results |
+| Hermes | | | | | | | |
+| OpenCode/OmO (proxy, out 32k) | | | | | | | |
+| OpenCode B turn 2 (warm) | | | | | | | cache optional |
+
+**Checklist**
+
+- [ ] HyperQwen A n=7 @96k healthy on :18020
+- [ ] Proxy :18021 forcing thinking off + raising low max_tokens
+- [ ] Hermes A quality + metrics logged
+- [ ] OpenCode A quality + metrics logged
+- [ ] OpenCode A ablations logged
+- [ ] HyperQwen B n=15 restarted
+- [ ] Hermes B sticky pass + metrics logged
+- [ ] OpenCode B sticky pass + metrics logged
+- [ ] Results template filled; What I learned confirmed or revised
+
+**Reuse on a later adventure**
+
+1. Copy this whole **Agents2** section.
+2. Replace HyperQwen / ports / proxy path with the new server.
+3. Keep Two Use Cases prompts and quality gates unless the adventure’s A/B jobs change.
+4. Clear the template tables and checklist; leave Matrix/Scope unless the harness set changes.
 
 ---
 
