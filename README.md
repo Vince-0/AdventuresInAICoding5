@@ -484,7 +484,7 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 
 | What happened | What I did |
 |---------------|------------|
-| Out of memory during Marlin load | `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128` |
+| Out of memory starting HyperQwen (Marlin) | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
 | `BIND=` ignored on the venv start script | Use **`HOST=127.0.0.1`**. |
 | Thinking fills `max_tokens` and `content` is null | `enable_thinking: false` for quizzes and for OpenCode (proxy on 18021). |
 | OpenCode: `length`, `reasoning=8192`, `output=0`, no tools | Thinking used the whole output cap. Turn thinking off and set **`output` to 32k**. |
@@ -508,9 +508,8 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 3. **Lookup and the prefix cache are what make sticky agents feel fast.** Mode B (15) helps when the answer reuses the prompt. The prefix cache makes the second turn cheap after the slow first read.
 4. **Daily = int8 96k.** That is the biggest stable usable window here. Fat prefills past it can still WSL-reset or DWM-crash the desktop. Hermes and OpenCode both pass A and B on that window; OpenCode feels about twice as slow.
 5. **Quiz score, speed, and context are separate.** Use case A is faster than gpt-oss on this 4090 and loses the quiz (14 vs 20 out of 24). Pick the server for the job.
-6. **The WSL allocator setting is part of the install.** `max_split_size_mb:128` was required on driver 610.x.
-7. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
-8. **An agent harness is not a chat quiz.** See [Agents](#agents-hermes-opencode): thinking off, proxy on **18021**, `output` **32k**. Same A/B jobs; OpenCode burns more tools and tokens than Hermes for the same pass.
+6. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
+7. **An agent harness is not a chat quiz.** See [Agents](#agents-hermes-opencode): thinking off, proxy on **18021**, `output` **32k**. Same A/B jobs; OpenCode burns more tools and tokens than Hermes for the same pass.
 
 ### HyperQwen vs vLLM
 
@@ -520,7 +519,7 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 | Weights | You bring a quant | A **W4A16** path, **`-fast`**, and a **DFlash2** prepare script |
 | Speculation | Optional, several drafters | **DFlash2**, with HyperQwen Mode A/B as the check length under each job |
 | Long context | You pick KV dtype and length | **int8 96k** is the shared A/B window here |
-| WSL | Whatever you find in issues | Pin-memory flag and the allocator setting above |
+| WSL | Whatever you find in issues | Pin-memory flag and the Marlin allocator setting in [Issues](#issues) |
 
 ### When llama.cpp Is the Better Tool
 
