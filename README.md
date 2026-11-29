@@ -431,7 +431,7 @@ People usually ask one question: how many tokens per second? That misses this wr
 
 ## Agents ([Hermes](https://github.com/NousResearch/hermes-agent), [OpenCode](https://opencode.ai/))
 
-The above measures the **server API directly**. Real coding puts a harness in front like [Hermes](https://github.com/NousResearch/hermes-agent) or [OpenCode](https://opencode.ai/) which plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the two use cases through those harnesses to get a feel for a more realistic user interaction.
+The above measures the **server API directly**. Real coding puts a harness in front like Hermes or OpenCode which plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the two use cases through those harnesses to get a feel for a more realistic user interaction.
 
 **Wiring.** 
 Hermes can turn thinking off in model config. OpenCode did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens`. OpenCode needs **`output: 32768`** (8192 was too small) and concurrency **1** on this 4090.
