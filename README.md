@@ -113,13 +113,13 @@ New in this write-up:
 
 **How they fit on this 24 GB card**
 
-| Approach | Weights (model/quant) | Size | KV | Context | Decode min-max | Why |
-|----------|----------------------|------|----|---------|---------------:|-----|
-| **HyperQwen** | Qwen3.8-27B W4A16 + **DFlash2** | 15GB+1.2GB | int8 5GB | 96k | **177-234** | Lean weights + quantized KV |
-| llama.cpp GGUF | Qwen3.8-27B UD-Q4_K_M GGUF | 16GB | **q4_0** 5GB+ | 180k | 91-93 | Leanest KV bytes/tok |
-| llama.cpp + **DSpine** | UD-Q4_K_M + [DSpine-b16 Q4_K_M](https://huggingface.co/aj9o9/Qwen3.8-27B-DSpine-b16-GGUF) | 16GB+1.3GB | **q4_0** about 5GB+ | 65k-96k | **182-196** | Deeper draft; faster on code |
-| FreeToken dense | Qwen3.8-27B NVFP4 (NVIDIA 4-bit float) + host embeds | 20GB+2.4GB | no quant 4GB | 48k | 40-41 | Weights eat most of the card |
-| FreeToken MoE | **Qwen3.6-35B-A3B** NVFP4 | 22GB | no quant 5GB + host experts | **256k** | 45-46 | Experts in RAM, more KV |
+| Approach | Weights (model/quant) | Size | KV | Context | Warm decode tok/s | Why |
+|----------|----------------------|------|----|---------|------------------:|-----|
+| **HyperQwen** | Qwen3.8-27B W4A16 + **DFlash2** | 15GB+1.2GB | int8 5GB | 96k | **253** | Lean weights + quantized KV |
+| llama.cpp GGUF | Qwen3.8-27B UD-Q4_K_M GGUF | 16GB | **q4_0** 5GB+ | 180k | 100 | Leanest KV bytes/tok |
+| llama.cpp + **DSpine** | UD-Q4_K_M + [DSpine-b16 Q4_K_M](https://huggingface.co/aj9o9/Qwen3.8-27B-DSpine-b16-GGUF) | 16GB+1.3GB | **q4_0** about 5GB+ | 65k-96k | **196** | Deeper draft; faster on code |
+| FreeToken dense | Qwen3.8-27B NVFP4 (NVIDIA 4-bit float) + host embeds | 20GB+2.4GB | no quant 4GB | 48k | 44 | Weights eat most of the card |
+| FreeToken MoE | **Qwen3.6-35B-A3B** NVFP4 | 22GB | no quant 5GB + host experts | **256k** | 38 | Experts in RAM, more KV |
 
 I like the vanilla llama.cpp GGUF approach for a good context size and decode speed.
 
@@ -366,7 +366,7 @@ Same idea (guess → big model checks), different guesser.
 | **How it guesses** | Next few tokens from those heads | Block draft (diffusion-style) | Parallel 16-token block + code bridge + last-write refine ([paper](https://arxiv.org/abs/2609.36173)) |
 | **Extra files** | Often already in the GGUF | W4A16 drafter (HyperQwen) | [DSpine-b16 GGUF](https://huggingface.co/aj9o9/Qwen3.8-27B-DSpine-b16-GGUF) (about 1.3 GB Q4_K_M) |
 | **Typical home** | Stock llama.cpp `draft-mtp` | HyperQwen `SPEC=dflash2` | [Ajay9o9 llama.cpp `dspine`](https://github.com/Ajay9o9/llama.cpp/tree/dspine) only (stock llama refuses the file) |
-| **On this box @ 96k** | **74-90** (MTP n=2) | **134-232** (DFlash2 n=7) | **81-138** (DSpine n=7) |
+| **On this box @ 96k** | **100** (MTP n=2) | **253** (DFlash2 n=7) | **196** (DSpine n=7) |
 
 **n** ≈ how far ahead the guesser is allowed to look before the big model grades the quiz.
 
@@ -421,8 +421,9 @@ People usually ask one question: how many tokens per second? That misses this wr
 | FreeToken dense | 0.08 | **821** | 44 | 7 |
 | FreeToken MoE | 0.97 | 7.2 | 38 | 33 |
 
-- HyperQwen wins invent decode
-- llama MTP keeps the larger context
+- Invent speed: HyperQwen n=7 warm decode **253** tok/s.
+- Sticky speed: cold TTFT. HyperQwen n=7 **6.8** s, n=15 **13.6** s.
+- llama MTP keeps the larger context.
 - FreeToken dense cold TTFT @ 821s is because the embeddings sit in system RAM and the weights already fill the 24 GB
   card, so the first long read has to build the whole scratchpad with almost no spare GPU memory.
 
@@ -518,11 +519,11 @@ Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-com
 
 ## What I'd Use at 24GB VRAM for Qwen3.8
 
-I still prefer llama MTP @ 180k context and 90 tok/s.
+I still prefer llama MTP @ 180k context and 100 tok/s.
 
-HyperQwen @ 96k context and 177-234 tok/s is blazing fast.
+HyperQwen @ 96k context and 253 tok/s is blazing fast.
 
-Context size is important as a ceiling for hard sessions, not as the main reason a harness feels good for ordinary coding but llama MTP 90 tok/s is good enough.
+Context size is important as a ceiling for hard sessions, not as the main reason a harness feels good for ordinary coding but llama MTP 100 tok/s is good enough.
 
 A good harness doesn’t dump the whole repo into one prompt. It reads files, edits, runs commands, and keeps a working set. 
 
