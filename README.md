@@ -484,7 +484,6 @@ Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** in
 
 | What happened | What I did |
 |---------------|------------|
-| No `docker` in WSL | Python venv, following `docs/install.md`. |
 | Out of memory during Marlin load | `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128` |
 | `BIND=` ignored on the venv start script | Use **`HOST=127.0.0.1`**. |
 | Thinking fills `max_tokens` and `content` is null | `enable_thinking: false` for quizzes and for OpenCode (proxy on 18021). |
