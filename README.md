@@ -427,7 +427,7 @@ The above measures the **server API directly**. Real coding puts a harness in fr
 **Wiring.** 
 Hermes can turn thinking off in model config. OpenCode did not reliably send those fields, so a small proxy on **:18021** forces `enable_thinking=false` and raises a too-low `max_tokens`. OpenCode needs **`output: 32768`** (8192 was too small) and concurrency **1** on this 4090.
 
-Wall clock is what you feel. **Tools** = write / read / bash / LSP steps from the harness log.
+Wall clock is what you feel. **Tools** = write / read / bash / Language Server Protocol (LSP) steps from the harness log.
 
 **Use case A (invent)**
 
