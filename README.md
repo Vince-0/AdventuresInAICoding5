@@ -25,13 +25,6 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
 - [Agents (Hermes, OpenCode, OmO)](#agents-hermes-opencode-omo)
   - [OpenCode on This Server](#opencode-on-this-server)
 - [Agents2](#agents2)
-  - [Fit in the Investigation](#fit-in-the-investigation)
-  - [Matrix](#matrix)
-  - [Quality Gates](#quality-gates)
-  - [Speed Metrics](#speed-metrics)
-  - [Run Order](#run-order)
-  - [Scope](#scope)
-  - [Results Template](#results-template)
 - [Issues](#issues)
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
@@ -486,128 +479,37 @@ opencode run --dir $HOME/LLM/web-tetris -m hyperqwen/qwen3.8-27b --auto "…"
 
 ## Agents2
 
-Protocol for running the **same** [Two Use Cases](#two-use-cases) (A invent-code, B sticky quote) through agent harnesses in front of HyperQwen. Reuse this section on later adventures: swap the server/model, keep the matrix, quality gates, and metrics.
+[Results](#results) asks: is HyperQwen fast and correct on Use case A and B when you hit the API directly? That is the **server**. Real coding rarely feels like that. You put a harness in front — Hermes or OpenCode — and it plans, calls tools, writes files, and shares the reply budget with thinking. So I ran the **same** two jobs through those harnesses.
 
-**Status:** run (HyperQwen A/B × Hermes + OpenCode). Ablations left unchecked. Artifacts: `~/LLM/bench-results/harness_ab/`.
+Same mergesort invent prompt. Same about-25k sticky document and “quote the secret phrase.” Same pass rules as [Two Use Cases](#two-use-cases): the mergesort must run and sort; the sticky reply must contain the marker. HyperQwen stayed on the shared **96k** window (A draft **n=7**, then restart for B at **n=15**). Hermes talked to **:18020**. OpenCode used the thinking-off proxy on **:18021**.
 
-Direct API already answers: is HyperQwen fast/correct on A/B? The harness pass answers: does that still hold when plan, tools, files, and thinking share the reply budget? Treat this as a **harness layer** on top of [Results](#results), not a new use-case ladder.
+Wall clock is what you feel. Server TTFT / decode stay in [Results](#results).
 
-### Fit in the Investigation
+**Use case A (invent)**
 
-| Layer | Question | Where |
-|-------|----------|--------|
-| Server | A/B on bare `/v1` | [Results](#results) |
-| Harness | Same A/B through Hermes and OpenCode/OmO | This section |
+| Arm | Pass | Wall (s) | Notes |
+|-----|------|---------:|-------|
+| Direct API | yes | — | warm decode **253** tok/s (Results, n=7) |
+| Hermes | yes | **21** | wrote `mergesort.py`; ran clean |
+| OpenCode | yes | **47** | wrote it, then ran extra checks |
 
-Keep prompts identical to Two Use Cases (mergesort invent-code; about 25k sticky quote). Do not substitute fizzbuzz, Tetris, or other anecdotes as A/B.
+**Use case B (sticky)**
 
-### Matrix
+| Arm | Pass | Wall (s) | Notes |
+|-----|------|---------:|-------|
+| Direct API | yes | — | cold TTFT **13.6** s (Results, n=15) |
+| Hermes | yes | **26** | exact marker, no tools |
+| OpenCode | yes | **58** | got the marker after reading the file |
 
-Minimum arms:
+Both harnesses passed both jobs. OpenCode took about twice as long as Hermes: more tool / verify loops on invent, and on sticky it could not paste the fat prompt the simple way.
 
-1. **Control** — direct API (reuse Results; optional re-smoke).
-2. **Hermes** → `:18020`, thinking off in model / chat-template config.
-3. **OpenCode / OmO** → `:18021` thinking-off proxy, `output` 32k, provider concurrency 1.
-4. **Ablations** (OpenCode only, short runs; prove [What I learned](#opencode-on-this-server)):
-   - thinking **on** + output **8k** → expect `finish_reason=length`, no tools
-   - thinking **off** + output **8k** → may still starve tools on longer A
-   - thinking **off** + output **32k** + proxy → expect tools OK
+Rough edges on that sticky OpenCode run:
 
-**Server fixed for this adventure:** HyperQwen DFlash2, shared **96k** window when the harness allows (document if OpenCode context stays lower). Use case A draft **n=7**; Use case B draft **n=15** (restart). One GPU job at a time.
+- OpenCode can’t take the ~152k sticky prompt on the command line → put the file in the workdir (or attach it)
+- OpenCode Read stops around 50KB → needed bash `tail` to reach the marker near the end
+- OpenCode’s context setting is still 65k (server is 96k; fine for this sticky)
 
-### Quality Gates
-
-**Use case A — invent**
-
-- Same mergesort prompt; completion budget large enough to finish (about 1536+ tokens; harness output cap high enough).
-- Prefer harness that **writes a `.py` file** (OpenCode `write`) or returns code in the final message (Hermes).
-- Pass: extract → exec → fixed + random int lists sort correctly (**3/3**, or 1 cold + 2 warm if cost matters).
-- Log (do not replace quality): tool calls happened; no empty content with `finish_reason=length`; thinking tokens about 0 when thinking is off.
-
-**Use case B — sticky**
-
-- Same about 25k doc + “quote the secret phrase…” (calibrated target so prompt tokens match Results, about 25173).
-- Pass: marker present in the final reply (and/or in a written file if the agent writes one).
-- Optional later (out of first bakeoff): real `/plan` on a fixture repo — do not mix into the first matrix.
-
-### Speed Metrics
-
-Harness wall-clock is not the same as server decode tok/s. Log both.
-
-| Metric | How | Why |
-|--------|-----|-----|
-| **Harness wall (s)** | Clock around the one-shot / `opencode run` | What you feel |
-| **TTFT (s)** | If the harness streams; else omit | Cold B still about first token |
-| **Completion tok/s** | From usage if the API exposes it | Compare to Results warm/cold decode |
-| **Tool rounds** | Count `write` / `edit` / `bash` | Agent overhead |
-| **Thinking / content / tool tokens** | Response or proxy log | Validates “thinking ate budget” |
-| **`cache.read` / prefix hit** | OpenCode stats if present | Validates prefix cache on B turn 2 |
-
-### Run Order
-
-1. Boot HyperQwen A (n=7, 96k); start thinking-off proxy on 18021.
-2. Hermes A → OpenCode A (quality + wall).
-3. OpenCode A ablations (thinking on / 8k) — one short shot each.
-4. Restart HyperQwen B (n=15); Hermes B → OpenCode B sticky.
-5. Optional: second sticky turn (warm) for cache note only.
-6. Write artifacts (JSON/MD under a local `bench-results/harness_ab/` or adventure-local folder) and fill the template below.
-7. Update Agents narrative: harness A/B matrix is the compare; Tetris stays a “tools work” footnote if kept.
-
-### Scope
-
-**In**
-
-- HyperQwen only behind Hermes + OpenCode/OmO
-- Same A/B prompts and quality gates as Two Use Cases / Results
-- Ablations that re-check thinking / output-cap lessons
-
-**Out (for now)**
-
-- MTP / DSpine / FreeToken through harnesses
-- Multi-file `/plan` as Use case B
-- Long multi-hour agent trajectories beyond one A job and one B job
-
-### Results Template
-
-Filled from this adventure’s harness pass. Side-by-side with direct API so Agents2 does not invent a separate scoreboard. Harness **wall** is end-to-end feel; TTFT/decode columns stay blank when the harness did not expose stream timings (reuse [Results](#results) for server numbers).
-
-**Use case A (invent-code)** — HQ draft **n=7** @96k
-
-| Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
-|-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
-| Direct API (control) | yes | — | 0.11 | **253** | 0 | ~0 | from Results warm invent (n=7) |
-| Hermes | yes | **21.07** | — | — | ~2 | ~0 | wrote `mergesort.py`; exec + doctest OK |
-| OpenCode/OmO (proxy, out 32k) | yes | **47.26** | — | — | ~5 | ~0 | write + demo + 2 verify bash; LSP declined |
-| OpenCode thinking on + out 8k | — | — | — | — | — | — | ablation not run |
-| OpenCode thinking off + out 8k | — | — | — | — | — | — | ablation not run |
-
-**Use case B (sticky ~25k)** — HQ draft **n=15** @96k; marker `UNIQUE_MARKER_QZ9_MODE_B`
-
-| Arm | Pass | Wall (s) | TTFT (s) | Decode tok/s | Tool calls | Thinking tok | Notes |
-|-----|------|---------:|---------:|-------------:|-----------:|-------------:|-------|
-| Direct API (control) | yes | — | **13.6** | 76 | 0 | ~0 | from Results cold sticky (n=15) |
-| Hermes | yes | **25.73** | — | — | 0 | ~0 | `--query-file`; exact marker only |
-| OpenCode/OmO (proxy, out 32k) | yes | **58.39** | — | — | ~2 | ~0 | ARG_MAX → `--file` + cwd copy; Read 50KB cap → bash `tail` for marker |
-| OpenCode B turn 2 (warm) | — | — | — | — | — | — | cache optional; not run |
-
-**Checklist**
-
-- [x] HyperQwen A n=7 @96k healthy on :18020
-- [x] Proxy :18021 forcing thinking off + raising low max_tokens
-- [x] Hermes A quality + metrics logged
-- [x] OpenCode A quality + metrics logged
-- [ ] OpenCode A ablations logged
-- [x] HyperQwen B n=15 restarted
-- [x] Hermes B sticky pass + metrics logged
-- [x] OpenCode B sticky pass + metrics logged
-- [x] Results template filled; What I learned confirmed or revised
-
-**Reuse on a later adventure**
-
-1. Copy this whole **Agents2** section.
-2. Replace HyperQwen / ports / proxy path with the new server.
-3. Keep Two Use Cases prompts and quality gates unless the adventure’s A/B jobs change.
-4. Clear the template tables and checklist; leave Matrix/Scope unless the harness set changes.
+I did not re-break “thinking on + tiny output” here; that lesson already sits under [OpenCode on This Server](#opencode-on-this-server).
 
 ---
 
@@ -627,10 +529,9 @@ Filled from this adventure’s harness pass. Side-by-side with direct API so Age
 | A VRAM OOM sometimes kills the whole WSL distro | Same cliff as a CUDA OOM. Leave headroom. |
 | Cold compile plus stock graphs at 450 W reset WSL twice | Quiet boot (don’t spam `nvidia-smi`). Let the torch.compile cache warm. Then a stock full graph, CG=64, boots cleanly. |
 | Fat context / prefill beyond 96k | WSL/DWM (Windows Desktop Window Manager) risk. Stay on **int8 96k**; don’t raise the KV budget to “buy” more window. |
-| `start_qwen` parent exits while vLLM still boots (Agents2 B restart looked “DEAD”) | Wait on **`/health`**, not on the start-script process. Effective-config lines alone do not mean the engine died. |
-| OpenCode CLI: sticky prompt ~152k chars → `Argument list too long` | Do not put the full ~25k sticky text in argv. Copy into the workdir and pass **`--file=…`** (or a short message that points at the file). Hermes: **`--query-file`**. |
-| OpenCode `Read` truncates ~50KB on the sticky file | Agent could not see the marker near EOF from `Read` alone. It used **bash `wc`/`tail`** and still passed. Fat sticky-as-file is not the same as one-shot chat prefill. |
-| OpenCode provider `context` **65536** while server is **96k** | Enough for this ~25k sticky. Raise toward 96k before a real fat `/plan` harness job. |
+| OpenCode can’t take the ~152k sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: `--query-file`. |
+| OpenCode Read stops around 50KB | Needed bash `tail` to reach the marker near the end. Still passed. |
+| OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
 
 ---
 
@@ -639,7 +540,7 @@ Filled from this adventure’s harness pass. Side-by-side with direct API so Age
 1. **Use case A and Use case B are two jobs on one server.** Shared **96k**; A is invent (n=7), B is sticky (n=15 when copying the prompt). The upstream 381 tok/s figure is copy-from-prompt, not invent-loop.
 2. **The useful part is the recipe.** Pinned vLLM 0.32.0, the patch set, `-fast` weights, DFlash2, and **int8 96k**. A checkpoint by itself is not that.
 3. **Lookup and the prefix cache are what make sticky agents feel fast.** Mode B (15) helps when the answer reuses the prompt. The prefix cache makes the second turn cheap after the slow first read.
-4. **Daily = int8 96k.** That is the biggest stable usable window here. Fat prefills past it can still WSL-reset or DWM-crash the desktop. Agents2: Hermes/OpenCode both pass A invent and B sticky on that window; OpenCode wall is ~2× Hermes (extra tool/verify loops; sticky needs file+bash because of argv/Read limits).
+4. **Daily = int8 96k.** That is the biggest stable usable window here. Fat prefills past it can still WSL-reset or DWM-crash the desktop. Hermes and OpenCode both pass A and B on that window; OpenCode feels about twice as slow.
 5. **Quiz score, speed, and context are separate.** Use case A is faster than gpt-oss on this 4090 and loses the quiz (14 vs 20 out of 24). Pick the server for the job.
 6. **The WSL allocator setting is part of the install.** `max_split_size_mb:128` was required on driver 610.x.
 7. **A different weight file can blow the VRAM budget.** An abliterated AutoRound build without `-fast` used the room DFlash needs. Stock HyperQwen use case A stays the daily invent-loop server.
