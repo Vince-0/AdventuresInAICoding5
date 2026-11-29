@@ -511,6 +511,18 @@ Rough edges on that sticky OpenCode run:
 
 I did not re-break “thinking on + tiny output” here; that lesson already sits under [OpenCode on This Server](#opencode-on-this-server).
 
+**Token meter (cloud bill shape).** Cloud APIs charge every agent turn: full prompt (system + tools + history) plus output. Numbers below are summed from the real Hermes API log and OpenCode session DB for these runs. **Input** = full prompt tokens each call (no cache discount). **Metered total** = input + output. Direct sticky is the bare `/v1` job from [Results](#results) (25173 + 9).
+
+| Arm | API calls | Input | Output | Metered total |
+|-----|----------:|------:|-------:|--------------:|
+| Direct sticky | 1 | 25173 | 9 | 25182 |
+| Hermes A invent | 3 | 33165 | 1372 | 34537 |
+| Hermes B sticky | 1 | 35575 | 9 | 35584 |
+| OpenCode A invent | 7 | 194622 | 1604 | 196226 |
+| OpenCode B sticky | 4 | 101486 | 720 | 102206 |
+
+Same sticky body is **25173** tokens on Direct. Hermes still billed **35575** input on B (system + tools on top). OpenCode invent billed **194622** input across 7 turns — the OmO tool surface starts at **26690** on turn one, then verify loops re-send context. That is why a “small” mergesort on a cloud model can cost like a large chat.
+
 ---
 
 ## Issues
