@@ -30,7 +30,7 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
   - [When llama.cpp Is the Better Tool](#when-llamacpp-is-the-better-tool)
-- [What I'd Use at 24GB VRAM](#what-id-use-at-24gb-vram)
+- [What I'd Use at 24GB VRAM for Qwen3.8](#what-id-use-at-24gb-vram-for-qwen38)
 
 ## What
 
