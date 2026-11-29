@@ -487,14 +487,15 @@ What broke and what fixed it.
 
 | Problem | Fix |
 |---------|-----|
+| Out of memory (**OOM**) | The GPU (or WSL) runs out of memory. Recurring limit on this box — the rows below are the OOM cases. |
 | Out of memory starting HyperQwen (Marlin) | Set `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False,max_split_size_mb:128`. |
-| Pin-memory flag fails Marlin load | Boot with **`pin_memory=0`**. |
-| Thinking fills the reply; content is empty | Turn thinking off (`enable_thinking: false`). For OpenCode use the proxy on **18021**. |
-| OpenCode finishes with `length`, no tools | Thinking ate the output cap. Thinking off and set **`output` to 32k**. |
 | Sticky paste OOMs or hard-resets WSL | Usable VRAM is about **23 GB** after Windows. Do not raise the KV budget. On **96k**, lower KV; sticky quote at **25173** tokens is the safe size here. |
 | FreeToken `--moe-cache-auto` OOMs on the 4090 | Pin moe and KV by hand for the comparison. |
 | A VRAM OOM can kill the whole WSL distro | Leave headroom. |
 | Abliterated W4A16 blows the VRAM budget | Stick to stock **`-fast`** for daily invent. |
+| Pin-memory flag fails Marlin load | Boot with **`pin_memory=0`**. |
+| Thinking fills the reply; content is empty | Turn thinking off (`enable_thinking: false`). For OpenCode use the proxy on **18021**. |
+| OpenCode finishes with `length`, no tools | Thinking ate the output cap. Thinking off and set **`output` to 32k**. |
 | OpenCode can’t take the sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: **`--query-file`**. |
 | OpenCode Read stops around 50KB | Use bash **`tail`** to reach the marker near the end. |
 | OpenCode context still 65k (server 96k) | Fine for this sticky. Raise it before a fat `/plan`. |
