@@ -1,5 +1,9 @@
 # Adventures In AI Coding 5
-## HyperQwen
+## Local Inference and Drafting Methods
+
+This lab compares open local servers for Qwen3.8-27B on one 24GB GPU: HyperQwen, llama.cpp, and FreeToken. 
+
+Two use cases: A - write new code, and B: quote a line buried in a long paste and then the same jobs again through Hermes and OpenCode agents.
 
 **[HyperQwen](https://github.com/syv-ai/HyperQwen)** is “Large Qwen models, served fast on the GPUs people actually own.”
 
@@ -334,7 +338,7 @@ DFlash2 is **not** a slice of the 27B weights. It is a separate **about 1.92B**-
 |--|----------------|-----------------|
 | **What** | The big 27B | The small about-1.92B guesser |
 | **Method** | **AutoRound** (shipped as compressed-tensors) | **[GPTQ](https://arxiv.org/abs/2210.17323)** (HyperQwen `drafter/quant_dflash2.py`) |
-| **Idea** | Round with AutoRound’s calibration | Round with GPTQ’s calibration (Hessian / error feedback) |
+| **Idea** | Round with AutoRound’s calibration | Round with GPTQ’s calibration |
 | **Result label** | W4A16 | Also W4A16 but GPTQ |
 
 HyperQwen preparation: [drafter/README.md](https://github.com/syv-ai/HyperQwen/blob/main/drafter/README.md).
@@ -417,6 +421,10 @@ People usually ask one question: how many tokens per second? That misses this wr
 | FreeToken dense | 0.08 | **821** | 44 | 7 |
 | FreeToken MoE | 0.97 | 7.2 | 38 | 33 |
 
+- HyperQwen wins invent decode
+- llama MTP keeps the larger context
+- FreeToken for VRAM to RAM offload allows for a much bigger model to be deployed however that first token takes very long to achieve because experts are transversing PCI-e bridge. 
+
 ---
 
 ## Agents (Hermes, OpenCode)
@@ -482,7 +490,7 @@ What broke and what fixed it.
 | Sticky paste OOMs or hard-resets WSL | Usable VRAM is about **23 GB** after Windows. Do not raise the KV budget. On **96k**, lower KV; sticky quote at **25173** tokens is the safe size here. |
 | FreeToken `--moe-cache-auto` OOMs on the 4090 | Pin moe and KV by hand for the comparison. |
 | A VRAM OOM can kill the whole WSL distro | Leave headroom (example: **`GPU_UTIL=0.90`**). |
-| Pin-memory flag fails Marlin load | Boot with **`pin_memory=0`**. |
+| Pin-memory flag fails load | Boot with **`pin_memory=0`**. |
 | Thinking fills the reply; content is empty | Turn thinking off (`enable_thinking: false`). For OpenCode use the proxy on **18021**. |
 | OpenCode finishes with `length`, no tools | Thinking ate the output cap. Thinking off and set **`output` to 32k**. |
 | OpenCode can’t take the sticky prompt on the command line | Put the file in the workdir (or attach it). Hermes: **`--query-file`**. |
