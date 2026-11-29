@@ -26,7 +26,7 @@ Alibaba's family of open-weight LLMs (large language models) released August 202
 - [Lessons](#lessons)
   - [HyperQwen vs vLLM](#hyperqwen-vs-vllm)
   - [When llama.cpp Is the Better Tool](#when-llamacpp-is-the-better-tool)
-  - [What I'd Use at 24GB VRAM](#what-id-use-at-24gb-vram)
+- [What I'd Use at 24GB VRAM](#what-id-use-at-24gb-vram)
 
 ## What
 
@@ -505,7 +505,9 @@ Use llama.cpp for the GGUF ecosystem or for MTP on small models.
 
 Use HyperQwen when the job is dense Qwen3.8-27B on one 24 GB card, an OpenAI-compatible API.
 
-### What I'd Use at 24GB VRAM
+---
+
+## What I'd Use at 24GB VRAM
 
 I still like llama MTP @ 180k context and 90 tok/s.
 
@@ -528,5 +530,3 @@ Practical ranking for harness users:
   2. Decode speed / snappiness on invent-loop turns
   3. Reliable 65–96k usable window
   4. 180k+ context is valuable for big-repo / long-session work, optional for “write this function / fix this file”
-
-So: **HyperQwen @ 96k** for daily invent-loop on this card; **llama.cpp MTP @ 180k** when the harness needs a bigger sticky ceiling.
